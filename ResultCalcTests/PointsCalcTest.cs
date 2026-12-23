@@ -47,7 +47,15 @@ public sealed class PointsCalcTest
         using var simulatorResultSource = new SimulatorResultSource(configuration1);
         var participantResults = await simulatorResultSource.GetParticipantResultsAsync().ConfigureAwait(true);
         var scoreBoard = pointsCalc.CalcScoreBoard(currentTimeOfDay, participantResults);
-        Assert.HasCount(28, scoreBoard);
+
+        // The simulator assigns clubs at random, so not every club is certain to get a participant.
+        // "Other club" has no participants but is included since it has base points.
+        var expectedClubs = participantResults
+            .Where(pr => pr.Status != Ignored)
+            .Select(pr => pr.Club)
+            .Append("Other club")
+            .Distinct();
+        scoreBoard.Select(tr => tr.Team).Should().BeEquivalentTo(expectedClubs);
     }
 
     [TestMethod]
