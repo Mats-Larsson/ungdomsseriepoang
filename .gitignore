@@ -351,3 +351,6 @@ MigrationBackup/
 
 *.iml
 .idea
+
+# Local MCP server configuration for Claude Code
+.mcp.json
