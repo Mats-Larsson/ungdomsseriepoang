@@ -223,7 +223,11 @@ else
             prevPoss = poss;
             return;
         }
-        if (EqualPos(poss, prevPoss)) return;
+        if (EqualPos(poss, prevPoss))
+        {
+            trends.Clear();
+            return;
+        }
 
         trends = poss.Select(pos =>
             {
