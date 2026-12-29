@@ -200,6 +200,9 @@ Välj antal kolumner, textstorlek och om detaljerad information ska visas, och t
 fälten till de inställningar som används. Inställningarna sparas i URL-en, så sidan ser likadan ut efter en
 omladdning och URL-en kan kopieras till andra webbläsare.
 
+I kolumnen Trend visar pilarna om ett lag har gått upp eller ner i placering.
+Om nya resultat kommer in utan att placeringarna ändras försvinner pilarna.
+
 ![doc/img_4.png](doc/img_4.png)
 
 Inställningarna kan också anges direkt i URL-en. För att få större text och 3 kolumner använd:
