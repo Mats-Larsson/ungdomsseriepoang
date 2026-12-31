@@ -1,4 +1,5 @@
-﻿<Router AppAssembly="@typeof(App).Assembly"
+﻿<CascadingValue Name="IsLocal" Value="IsLocal" IsFixed="true">
+<Router AppAssembly="@typeof(App).Assembly"
         NotFoundPage="@typeof(NotFoundPage)">
 
     <Found Context="routeData">
@@ -9,3 +10,10 @@
     </Found>
 
 </Router>
+</CascadingValue>
+
+@code {
+    /// <summary>True when the browser runs on the same computer as the application. Only then the setup page is available.</summary>
+    [Parameter]
+    public bool IsLocal { get; set; }
+}

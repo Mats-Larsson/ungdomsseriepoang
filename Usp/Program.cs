@@ -1,3 +1,4 @@
+using System.IO.Abstractions;
 using Common;
 using Usp;
 using ResultCalc;
@@ -21,19 +22,19 @@ Log.Logger = new LoggerConfiguration()
 
 try
 {
+    // Settings from the previous run, overridden by the options given on the command line
+    using var startupLoggerFactory = new Serilog.Extensions.Logging.SerilogLoggerFactory(Log.Logger);
+    var settingsFile = new SettingsFile(new FileSystem(), startupLoggerFactory.CreateLogger<SettingsFile>());
+    var settings = settingsFile.Load(Options.Parse([])!);
+    settings.OverrideWith(options, args);
+    options = settings;
+
     var builder = WebApplication.CreateBuilder(new WebApplicationOptions
     {
         Args = args,
         ContentRootPath = AppContext.BaseDirectory,
         WebRootPath = Path.Combine(AppContext.BaseDirectory, "wwwroot")
     });
-
-    var resultsConfiguration = Options.CreateConfiguration(options);
-
-    // Eventor api key: from -a/--apikey, otherwise from configuration "Eventor:ApiKey"
-    // (user secrets when running locally in Development, or environment variable Eventor__ApiKey). Never checked in.
-    if (string.IsNullOrEmpty(resultsConfiguration.ApiKey))
-        resultsConfiguration = resultsConfiguration with { ApiKey = builder.Configuration["Eventor:ApiKey"] };
 
     // Logging via Serilog, configured from the "Serilog" section in appsettings.json.
     // Also logs to usp-yyyyMMdd.log in --logdir, default next to usp.exe. A new file is started at midnight.
@@ -49,16 +50,18 @@ try
             outputTemplate: "{Timestamp:yyyy-MM-dd HH:mm:ss.fff} [{Level:u3}] {SourceContext}: {Message:lj}{NewLine}{Exception}",
             shared: true));
 
+    // Serve blazor.server.js also when usp.exe is started directly from the build output, not only in Development.
+    // Does nothing for a published application, where the file is in wwwroot.
+    builder.WebHost.UseStaticWebAssets();
+
     builder.WebHost.ConfigureKestrel(opt => opt.ListenAnyIP(options.ListenerPort));
 
     builder.Services.AddRazorPages();
     builder.Services.AddServerSideBlazor();
 
     // Add services to the container.
-    builder.Services.AddResultsServices(resultsConfiguration, options.Source);
-    builder.Services.AddUspServices();
-    if (options is { MeosSim: true, Source: Source.Meos })
-        builder.Services.AddMeosSimulator(options.ListenerPort, options.MeosSimSpeed);
+    builder.Services.AddResultsServices();
+    builder.Services.AddUspServices(options);
 
     builder.Services.AddOpenApi();
 
@@ -106,13 +109,14 @@ try
         .Produces(StatusCodes.Status400BadRequest)
         .Produces(StatusCodes.Status500InternalServerError);
     app.MapGet("/teams", (Endpoints endpoints) => endpoints.GetTeamsResultAsync())
-        .Produces<string>(StatusCodes.Status200OK, "text/csv");
+        .Produces<string>(StatusCodes.Status200OK, "text/csv")
+        .Produces(StatusCodes.Status503ServiceUnavailable);
     app.MapGet("/participants", (Endpoints endpoints) => endpoints.GetParticipantsResultAsync())
-        .Produces<string>(StatusCodes.Status200OK, "text/csv");
+        .Produces<string>(StatusCodes.Status200OK, "text/csv")
+        .Produces(StatusCodes.Status503ServiceUnavailable);
 
-    var uspConfiguration = app.Services.GetRequiredService<Configuration>();
     app.Logger.LogInformation("Version {Version}, listening on port {Port}", Helper.AppVersion, options.ListenerPort);
-    app.Logger.LogInformation("{Configuration}", uspConfiguration.ToLogString());
+    app.Logger.LogInformation("Open http://localhost:{Port} in a browser on this computer to check the settings and start", options.ListenerPort);
 
     await app.RunAsync().ConfigureAwait(false);
 }

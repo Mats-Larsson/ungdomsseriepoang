@@ -5,10 +5,15 @@ using ResultCalc.Model;
 
 namespace ResultCalc.Meos;
 
-internal sealed class MeosResultSource(ILogger<MeosResultSource> logger, TimeProvider timeProvider) : IResultSource
+/// <summary>
+/// Keeps the data posted by MeOS. MeOS only sends everything once and then just the changes, so this is a singleton
+/// that lives longer than the session. It must therefore not depend on <see cref="Configuration"/>.
+/// </summary>
+internal sealed class MeosResultSource(ILogger<MeosResultSource> logger, TimeProvider timeProvider) : IResultSource, IMeosReceiver
 {
     internal static XNamespace MopNs => XNamespace.Get("http://www.melin.nu/mop");
 
+    private readonly Lock lockObj = new();
     private readonly IDictionary<int, MeosParticipantResult> participantResults = new Dictionary<int, MeosParticipantResult>();
     private readonly IDictionary<int, string> classes = new Dictionary<int, string>();
     private readonly IDictionary<int, string> clubs = new Dictionary<int, string>();
@@ -22,31 +27,37 @@ internal sealed class MeosResultSource(ILogger<MeosResultSource> logger, TimePro
 
     public Task<IList<ParticipantResult>> GetParticipantResultsAsync()
     {
-        IList<ParticipantResult> list =
-        [
-            .. participantResults
-                .Where(item => item.Key > 0)
-                .Select(item => item.Value)
-        ];
-        return Task.FromResult(list);
+        lock (lockObj)
+        {
+            // Copies, since the statuses are updated by the caller depending on its configuration
+            IList<ParticipantResult> list =
+            [
+                .. participantResults
+                    .Where(item => item.Key > 0)
+                    .Select(item => item.Value with { })
+            ];
+            return Task.FromResult(list);
+        }
     }
 
     public async Task<string> NewResultPostAsync(Stream body, DateTime timestamp)
     {
-        currentTimeOfDay = timestamp.TimeOfDay;
-        
         var doc = await XDocument.LoadAsync(body, LoadOptions.None, CancellationToken.None).ConfigureAwait(false);
         logger.LogInformation("{Name} {Count}", doc.Root?.Name.LocalName, doc.Root?.Elements().Count());
-        if (doc.Root?.Name.LocalName == "MOPComplete")
+        lock (lockObj)
         {
-            classes.Clear();
-            clubs.Clear();
-            participantResults.Clear();
-        }
+            currentTimeOfDay = timestamp.TimeOfDay;
+            if (doc.Root?.Name.LocalName == "MOPComplete")
+            {
+                classes.Clear();
+                clubs.Clear();
+                participantResults.Clear();
+            }
 
-        UpdateClasses(doc);
-        UpdateClubs(doc);
-        UpdateParticipants(doc);
+            UpdateClasses(doc);
+            UpdateClubs(doc);
+            UpdateParticipants(doc);
+        }
 
         return MopStatus("OK");
     }
@@ -183,6 +194,6 @@ internal sealed class MeosResultSource(ILogger<MeosResultSource> logger, TimePro
 
     public void Dispose()
     {
-        // Nothing to dispose
+        // Nothing to dispose. Also called each time a session ends, although this instance lives on.
     }
 }

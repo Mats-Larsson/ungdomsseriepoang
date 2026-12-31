@@ -33,6 +33,22 @@ namespace CommonTest
             Parse(["--exclude", "--listenerport", "80"], true);
         }
 
+        [TestMethod]
+        [DataRow("-s", "Simulator")]
+        [DataRow("-sSimulator")]
+        [DataRow("--source", "Simulator")]
+        [DataRow("--source=Simulator")]
+        public void OverrideWithGivenOptions(params string[] args)
+        {
+            var saved = Parse(["-s", "Meos", "--refreshseconds", "3", "--include", "A"]);
+            saved.OverrideWith(Parse(args), args);
+
+            // Given on the command line, although it is the default value
+            saved.Source.Should().Be(ResultCalc.Source.Simulator);
+            saved.RefreshSeconds.Should().Be(3);
+            saved.IncludeClasses.Should().Equal("A");
+        }
+
         private static Options Parse(string[] args, bool shouldBeNull = false)
         {
             var options = Common.Options.Parse(args);

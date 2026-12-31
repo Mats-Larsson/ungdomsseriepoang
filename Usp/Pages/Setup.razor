@@ -1,0 +1,276 @@
+@page "/setup"
+@using System.Diagnostics.CodeAnalysis
+@using Common
+@using ResultCalc
+@inject CompetitionSession Session
+@inject NavigationManager NavManager
+@inject ILogger<Setup> Logger
+
+@* ReSharper disable MarkupTextTypo *@
+
+<PageTitle>Inställningar</PageTitle>
+
+<link rel="stylesheet" href="css/usp.css"/>
+
+@if (!IsLocal)
+{
+    <p>Inställningarna kan bara ändras på datorn där programmet körs.</p>
+    <a href="@ResultsUrl">Till resultaten</a>
+}
+else
+{
+    <form class="setup-page" novalidate @onsubmit="StartAsync">
+        <h1>Inställningar</h1>
+
+        <fieldset>
+            <legend>Allmänt</legend>
+            <label>
+                Datakälla
+                <select class="form-select" id="source" @bind="settings.Source">
+                    <option value="@Source.Simulator">Simulator</option>
+                    <option value="@Source.Meos">MeOS</option>
+                    <option value="@Source.Ola">OLA med MySQL</option>
+                    <option value="@Source.Liveresultat">Liveresultat</option>
+                    <option value="@Source.IofXml">XML-resultat (IOF)</option>
+                    <option value="@Source.Eventor">Eventor</option>
+                </select>
+            </label>
+            <label>
+                Uppdateringsintervall (sekunder)
+                <input class="form-control" type="number" min="1" @bind="settings.RefreshSeconds"/>
+            </label>
+            <label>
+                Webbserverns port
+                <input class="form-control" type="number" min="1" max="65535" @bind="settings.ListenerPort"/>
+                <small>Används nästa gång programmet startas.</small>
+            </label>
+            <label>
+                Katalog för loggfiler
+                <input class="form-control" type="text" @bind="settings.LogDir"/>
+                <small>Tomt: samma katalog som usp.exe. Används nästa gång programmet startas.</small>
+            </label>
+        </fieldset>
+
+        <fieldset>
+            <legend>Poängberäkning</legend>
+            <label>
+                Regler
+                <select class="form-select" @bind="settings.PointsCalc">
+                    <option value="@PointsCalcType.Normal">Normal deltävling</option>
+                    <option value="@PointsCalcType.Final">Final</option>
+                </select>
+            </label>
+            <label>
+                Fil med klubbar och grundpoäng
+                <input class="form-control" type="text" @bind="settings.TeamsPath"/>
+                <small>Om filen inte finns räknas alla klubbar, från noll poäng.</small>
+            </label>
+            <label>
+                Ej start efter (minuter)
+                <input class="form-control" type="number" min="0" @bind="settings.MinutesUntilNotStated"/>
+                <small>Ej aktiverade räknas som ej start så här länge efter sin starttid.</small>
+            </label>
+            <label>
+                Patrull: största skillnad i starttid (sekunder)
+                <input class="form-control" type="number" min="0" @bind="settings.MaxPatrolStartIntervalSeconds"/>
+            </label>
+            <label>
+                Inkludera även klasserna
+                <input class="form-control" type="text" @bind="includeClasses"/>
+                <small>Separera med kommatecken.</small>
+            </label>
+            <label>
+                Exkludera klasserna
+                <input class="form-control" type="text" @bind="excludeClasses"/>
+                <small>Separera med kommatecken.</small>
+            </label>
+        </fieldset>
+
+        @switch (settings.Source)
+        {
+            case Source.Simulator:
+                <fieldset>
+                    <legend>Simulator</legend>
+                    <label>
+                        Hastighet (gånger snabbare)
+                        <input class="form-control" type="number" min="1" @bind="settings.Speed"/>
+                    </label>
+                    <label>
+                        Antal klubbar (högst 27)
+                        <input class="form-control" type="number" min="1" @bind="settings.NumTeams"/>
+                    </label>
+                </fieldset>
+                break;
+            case Source.Meos:
+                <fieldset>
+                    <legend>MeOS</legend>
+                    <label class="setup-checkbox">
+                        <input class="form-check-input" type="checkbox" @bind="settings.LogPosts"/>
+                        Spara allt som MeOS skickar i katalogen posts
+                    </label>
+                    <label class="setup-checkbox">
+                        <input class="form-check-input" type="checkbox" @bind="settings.MeosSim"/>
+                        Spela upp finalen 2026-10-04
+                    </label>
+                    @if (settings.MeosSim)
+                    {
+                        <label>
+                            Uppspelningens hastighet (gånger snabbare)
+                            <input class="form-control" type="number" min="1" @bind="settings.MeosSimSpeed"/>
+                        </label>
+                    }
+                </fieldset>
+                break;
+            case Source.Ola:
+                <fieldset>
+                    <legend>OLA</legend>
+                    <label>
+                        Databasserver
+                        <input class="form-control" type="text" @bind="settings.Host"/>
+                    </label>
+                    <label>
+                        Databasens port
+                        <input class="form-control" type="number" min="1" max="65535" @bind="settings.Port"/>
+                    </label>
+                    <label>
+                        Databasens namn
+                        <input class="form-control" type="text" @bind="settings.Database"/>
+                    </label>
+                    <label>
+                        Användare
+                        <input class="form-control" type="text" autocomplete="off" @bind="settings.User"/>
+                    </label>
+                    <label>
+                        Lösenord
+                        <input class="form-control" type="password" autocomplete="new-password" @bind="settings.Password"/>
+                    </label>
+                    <label>
+                        Etapp-id
+                        <input class="form-control" type="number" @bind="settings.EventId"/>
+                        <small>I OLA: Tävling → Tävlingsuppgifter → Etapper. Välj etapp till vänster och läs av Etapp-id till höger.</small>
+                    </label>
+                </fieldset>
+                break;
+            case Source.Liveresultat:
+                <fieldset>
+                    <legend>Liveresultat</legend>
+                    <label>
+                        Tävlingens id i Liveresultat
+                        <input class="form-control" type="number" min="1" @bind="settings.LiveresultatId"/>
+                    </label>
+                </fieldset>
+                break;
+            case Source.IofXml:
+                <fieldset>
+                    <legend>XML-resultat</legend>
+                    <label>
+                        Katalog som XML-filer läses från
+                        <input class="form-control" type="text" @bind="settings.InputFolder"/>
+                    </label>
+                </fieldset>
+                break;
+            case Source.Eventor:
+                <fieldset>
+                    <legend>Eventor</legend>
+                    <label>
+                        Tävlingens EventId
+                        <input class="form-control" type="number" min="1" @bind="settings.EventorEventId"/>
+                    </label>
+                    <label>
+                        API-nyckel
+                        <input class="form-control" type="password" autocomplete="new-password" @bind="settings.ApiKey"/>
+                        <small>Tomt: nyckeln läses från miljövariabeln Eventor__ApiKey.</small>
+                    </label>
+                </fieldset>
+                break;
+        }
+
+        @if (errors.Count > 0)
+        {
+            <div class="alert alert-danger" role="alert">
+                @foreach (var error in errors)
+                {
+                    <div>@error</div>
+                }
+            </div>
+        }
+
+        @if (isSaveFailed)
+        {
+            <div class="alert alert-warning" role="alert">
+                Tävlingen är startad, men inställningarna kunde inte sparas i @SettingsFile.FilePath.
+            </div>
+        }
+
+        <div class="setup-buttons">
+            @if (Session.IsStarted)
+            {
+                <a class="btn btn-secondary" href="@ResultsUrl">Till resultaten utan att ändra</a>
+            }
+            <button class="btn btn-primary" type="submit" disabled="@isStarting">
+                @(Session.IsStarted ? "Starta om med inställningarna" : "Starta")
+            </button>
+        </div>
+        <div class="settings-version">Version @Helper.AppVersion</div>
+    </form>
+}
+
+@* ReSharper restore MarkupTextTypo *@
+
+@code {
+    private Options settings = new();
+    private string includeClasses = "";
+    private string excludeClasses = "";
+    private IReadOnlyList<string> errors = [];
+    private bool isStarting;
+    private bool isSaveFailed;
+
+    [CascadingParameter(Name = "IsLocal")]
+    public bool IsLocal { get; set; }
+
+    // Keeps the display settings in the URL
+    private string ResultsUrl => "./" + new Uri(NavManager.Uri).Query;
+
+    protected override void OnInitialized()
+    {
+        // The settings contain secrets, never use them for a browser on another computer
+        if (!IsLocal) return;
+
+        settings = Session.GetSettings();
+        includeClasses = string.Join(", ", settings.IncludeClasses ?? []);
+        excludeClasses = string.Join(", ", settings.ExcludeClasses ?? []);
+    }
+
+    [SuppressMessage("Design", "CA1031:Do not catch general exception types", Justification = "The error is logged and shown to the user")]
+    private async Task StartAsync()
+    {
+        if (!IsLocal || isStarting) return;
+
+        isSaveFailed = false;
+        settings.IncludeClasses = SplitClasses(includeClasses);
+        settings.ExcludeClasses = SplitClasses(excludeClasses);
+        errors = SettingsValidator.Validate(settings);
+        if (errors.Count > 0) return;
+
+        isStarting = true;
+        try
+        {
+            isSaveFailed = !await Session.StartAsync(settings);
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Could not start with the new settings");
+            errors = [$"Kunde inte starta med inställningarna: {ex.Message}"];
+            return;
+        }
+        finally
+        {
+            isStarting = false;
+        }
+
+        if (!isSaveFailed) NavManager.NavigateTo(ResultsUrl);
+    }
+
+    private static string[] SplitClasses(string? classes) =>
+        (classes ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+}

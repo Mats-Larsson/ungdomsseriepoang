@@ -25,7 +25,8 @@ internal sealed class ResultService : IResultService, IDisposable
     private readonly ITeamService teamService;
     private readonly Task initialLoad;
     private volatile bool isDisposed;
-    private static readonly SemaphoreSlim NewResultPostSemaphore = new(1, 1);
+    [SuppressMessage("Usage", "CA2213:Disposable fields should be disposed", Justification = "A timer event may still be waiting for it. Holds no unmanaged resources.")]
+    private readonly SemaphoreSlim newResultPostSemaphore = new(1, 1);
 
     public ResultService(Configuration configuration, IResultSource resultSource, ITeamService teamService, ILogger<ResultService> logger)
     {
@@ -56,18 +57,18 @@ internal sealed class ResultService : IResultService, IDisposable
     private async void OnTimedEvent(object? sender, ElapsedEventArgs e)
     {
         // Don't read the result source while a POST is updating it
-        await NewResultPostSemaphore.WaitAsync().ConfigureAwait(false);
+        await newResultPostSemaphore.WaitAsync().ConfigureAwait(false);
         try
         {
+            if (isDisposed) return;
             await GetResultAsync().ConfigureAwait(false);
         }
         finally
         {
-            NewResultPostSemaphore.Release();
+            newResultPostSemaphore.Release();
         }
     }
 
-    [SuppressMessage("ReSharper", "SwitchStatementMissingSomeEnumCasesNoDefault")]
     private async Task GetResultAsync()
     {
         try
@@ -75,23 +76,7 @@ internal sealed class ResultService : IResultService, IDisposable
             var participantResults = FilterTeamsAndClasses(await resultSource.GetParticipantResultsAsync().ConfigureAwait(false));
             var currentTimeOfDay = await resultSource.GetCurrentTimeOfDayAsync().ConfigureAwait(false);
 
-            var notStartedCutOff = currentTimeOfDay - configuration.TimeUntilNotStated;
-
-            foreach (var pr in participantResults)
-            {
-                switch (pr.Status)
-                {
-                    case ParticipantStatus.NotActivated:
-                        if (pr.StartTime < notStartedCutOff)
-                            pr.Status = ParticipantStatus.NotStarted;
-                        break;
-
-                    case ParticipantStatus.Activated:
-                        if (pr.StartTime < currentTimeOfDay)
-                            pr.Status = ParticipantStatus.Started;
-                        break;
-                }
-            }
+            UpdateStatuses(participantResults, currentTimeOfDay);
 
             var teamResults = pointsCalc.CalcScoreBoard(currentTimeOfDay, participantResults);
             var statistics = Statistics.GetStatistics(participantResults, currentTimeOfDay);
@@ -108,6 +93,29 @@ internal sealed class ResultService : IResultService, IDisposable
         catch (Exception ex)
         {
             logger.LogError(ex, $"{nameof(OnTimedEvent)}");
+        }
+    }
+
+    /// <summary>Sets the statuses that depend on the current time.</summary>
+    [SuppressMessage("ReSharper", "SwitchStatementMissingSomeEnumCasesNoDefault")]
+    private void UpdateStatuses(IEnumerable<ParticipantResult> participantResults, TimeSpan currentTimeOfDay)
+    {
+        var notStartedCutOff = currentTimeOfDay - configuration.TimeUntilNotStated;
+
+        foreach (var pr in participantResults)
+        {
+            switch (pr.Status)
+            {
+                case ParticipantStatus.NotActivated:
+                    if (pr.StartTime < notStartedCutOff)
+                        pr.Status = ParticipantStatus.NotStarted;
+                    break;
+
+                case ParticipantStatus.Activated:
+                    if (pr.StartTime < currentTimeOfDay)
+                        pr.Status = ParticipantStatus.Started;
+                    break;
+            }
         }
     }
 
@@ -131,7 +139,7 @@ internal sealed class ResultService : IResultService, IDisposable
 
     public async Task<string> NewResultPostAsync(Stream body, DateTime timestamp)
     {
-        await NewResultPostSemaphore.WaitAsync().ConfigureAwait(true);
+        await newResultPostSemaphore.WaitAsync().ConfigureAwait(true);
         try
         {
             // Results are picked up by the timer, so the web page is updated at RefreshInterval rate
@@ -139,13 +147,15 @@ internal sealed class ResultService : IResultService, IDisposable
         }
         finally
         {
-            NewResultPostSemaphore.Release();
+            newResultPostSemaphore.Release();
         }
     }
 
     public async Task<IEnumerable<ParticipantPoints>> GetParticipantPointsListAsync()
     {
-        return pointsCalc.GetParticipantPoints(await resultSource.GetParticipantResultsAsync().ConfigureAwait(false));
+        var participantResults = await resultSource.GetParticipantResultsAsync().ConfigureAwait(false);
+        UpdateStatuses(participantResults, await resultSource.GetCurrentTimeOfDayAsync().ConfigureAwait(false));
+        return pointsCalc.GetParticipantPoints(participantResults);
     }
 
     private static int CalcHashCode(IEnumerable<TeamResult> results, Statistics statistics)
@@ -167,6 +177,6 @@ internal sealed class ResultService : IResultService, IDisposable
     {
         isDisposed = true;
         timer.Dispose();
-        resultSource.Dispose();
+        // The result source is disposed by its owner, the service scope
     }
 }

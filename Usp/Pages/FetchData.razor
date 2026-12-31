@@ -1,4 +1,6 @@
-﻿@page "/fetchdata"
+﻿@page "/"
+@page "/fetchdata"
+@implements IDisposable
 
 <PageTitle>Results</PageTitle>
 
@@ -8,11 +10,17 @@
 @using Microsoft.AspNetCore.WebUtilities;
 @using ResultCalc.Contract
 @using System.Globalization
-@using ResultService = Usp.Data.ResultService
-@inject ResultService ResultService;
+@inject CompetitionSession Session;
+@inject ILogger<FetchData> Logger;
 @inject NavigationManager NavManager;
 
-@if (result?.TeamResults == null)
+@if (!Session.IsStarted)
+{
+    <p>
+        <em>Väntar på att tävlingen ska startas på datorn där programmet körs...</em>
+    </p>
+}
+else if (result?.TeamResults == null)
 {
     <p>
         <em>Loading...</em>
@@ -93,7 +101,7 @@ else
                     <th>Senast ändrad</th>
                     <th>Ej aktiverade</th>
                     <th>Checkade/Startade</th>
-                    <th hidden="@(!ResultService.SupportsPreliminary)">Preliminära</th>
+                    <th hidden="@(!supportsPreliminary)">Preliminära</th>
                     <th>Godkända</th>
                     <th>Ej godkända</th>
                     <th>Ej start</th>
@@ -104,7 +112,7 @@ else
                     <td>@result.Statistics.LastChangedTimeOfDay.ToString(@"hh\:mm\:ss")</td>
                     <td>@result.Statistics.NumNotActivated</td>
                     <td>@(result.Statistics.NumActivated + result.Statistics.NumStarted)</td>
-                    <td hidden="@(!ResultService.SupportsPreliminary)">@result.Statistics.NumPreliminary</td>
+                    <td hidden="@(!supportsPreliminary)">@result.Statistics.NumPreliminary</td>
                     <td>@result.Statistics.NumPassed</td>
                     <td>@result.Statistics.NumNotValid</td>
                     <td>@result.Statistics.NumNotStarted</td>
@@ -144,6 +152,13 @@ else
             <a class="btn btn-outline-secondary" href="participants" target="_blank" download="participants.csv">Deltagare (CSV)</a>
             @* ReSharper restore Html.PathError *@
         </div>
+        @if (IsLocal)
+        {
+            <div class="settings-buttons settings-export">
+                <span>Datakälla och poängberäkning</span>
+                <a class="btn btn-outline-secondary" href="@SetupUrl">Ändra inställningar</a>
+            </div>
+        }
         <div class="settings-version">Version @Helper.AppVersion</div>
     </div>
 
@@ -151,6 +166,13 @@ else
 }
 
 @code {
+    [CascadingParameter(Name = "IsLocal")]
+    public bool IsLocal { get; set; }
+
+    // Keeps the display settings in the URL when going to the setup page and back
+    private string SetupUrl => "setup" + new Uri(NavManager.Uri).Query;
+
+    private bool supportsPreliminary;
     private Result? result;
     private const int MaxColumns = 5;
     private int columns = 2;
@@ -176,8 +198,23 @@ else
         textSize = GetQueryParamFirstOrDefault(uri, "textsize", 100.0);
         isVerbose = GetQueryParamFirstOrDefault(uri, "verbose", "false") != "false";
         ResetSettings();
-        result = await ResultService.GetTeamResultsAsync();
-        ResultService.OnNewResults += async (_, _) => await ResultService_OnNewResults();
+
+        if (!Session.IsStarted && IsLocal)
+        {
+            NavManager.NavigateTo(SetupUrl);
+            return;
+        }
+
+        Session.OnNewResults += Session_OnNewResults;
+        Session.OnStarted += Session_OnStarted;
+        await LoadResultAsync();
+    }
+
+    public void Dispose()
+    {
+        Session.OnNewResults -= Session_OnNewResults;
+        Session.OnStarted -= Session_OnStarted;
+        GC.SuppressFinalize(this);
     }
 
     private void ResetSettings()
@@ -205,11 +242,45 @@ else
     }
 
 
-    private async Task ResultService_OnNewResults()
+    private async void Session_OnNewResults(object? sender, EventArgs e) => await RefreshAsync(false).ConfigureAwait(false);
+
+    private async void Session_OnStarted(object? sender, EventArgs e) => await RefreshAsync(true).ConfigureAwait(false);
+
+    [SuppressMessage("Design", "CA1031:Do not catch general exception types", Justification = "An exception in an event handler would stop the application")]
+    private async Task RefreshAsync(bool isNewSession)
     {
-        result = await ResultService.GetTeamResultsAsync().ConfigureAwait(false);
-        CalcTrend();
-        await InvokeAsync(StateHasChanged).ConfigureAwait(false);
+        try
+        {
+            await InvokeAsync(async () =>
+            {
+                if (isNewSession)
+                {
+                    // Positions calculated with other settings can't be compared
+                    result = null;
+                    prevPoss = null;
+                    trends = new Dictionary<string, int>();
+                    StateHasChanged();
+                }
+                await LoadResultAsync();
+                CalcTrend();
+                StateHasChanged();
+            }).ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "Could not update the result page");
+        }
+    }
+
+    private async Task LoadResultAsync()
+    {
+        if (Session.ResultService is not { } resultService) return;
+
+        var newResult = await resultService.GetScoreBoardAsync();
+        // The session may have been replaced while waiting
+        if (resultService != Session.ResultService) return;
+        result = newResult;
+        supportsPreliminary = resultService.SupportsPreliminary;
     }
 
     [SuppressMessage("ReSharper", "ConvertIfStatementToReturnStatement")]

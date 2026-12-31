@@ -1,4 +1,5 @@
 ﻿using System.Diagnostics.CodeAnalysis;
+using System.Reflection;
 using CommandLine;
 using CommandLine.Text;
 using JetBrains.Annotations;
@@ -36,7 +37,7 @@ public class Options
     private TimeSpan TimeUntilNotStated => TimeSpan.FromMinutes(MinutesUntilNotStated);
 
     [Option("maxpatrolinterval", Group = "Points", Default = 10, HelpText = "Number of seconds between start times to be detected as a patrol.")]
-    public int MaxPatrolStartIntervalSeconds { get; [UsedImplicitly] private set; }
+    public int MaxPatrolStartIntervalSeconds { get; [UsedImplicitly] set; }
     public TimeSpan MaxPatrolStartInterval => TimeSpan.FromSeconds(MaxPatrolStartIntervalSeconds);
 
     [Option("include", Group ="Points", Default = new string[0], HelpText =  "Include classes not include by the default rule")]
@@ -125,6 +126,30 @@ public class Options
         return parserResult.Value;
     }
 
+    /// <summary>
+    /// Replaces the values of the options that are explicitly given in <paramref name="args"/> with the values in
+    /// <paramref name="commandLine"/>, which is the result of parsing the same arguments.
+    /// </summary>
+    internal void OverrideWith(Options commandLine, IEnumerable<string> args)
+    {
+        var names = args.Select(GetOptionName).OfType<string>().ToHashSet(StringComparer.Ordinal);
+        foreach (var property in typeof(Options).GetProperties(BindingFlags.Public | BindingFlags.Instance))
+        {
+            var option = property.GetCustomAttribute<OptionAttribute>();
+            if (option == null || !(names.Contains(option.LongName) || names.Contains(option.ShortName))) continue;
+            property.SetValue(this, property.GetValue(commandLine));
+        }
+    }
+
+    /// <summary>Gets e.g. "source" from "--source" and "--source=Meos", and "s" from "-s" and "-sMeos". Null for values.</summary>
+    private static string? GetOptionName(string arg)
+    {
+        if (arg.StartsWith("--", StringComparison.Ordinal)) return arg[2..].Split('=')[0];
+        return arg.Length > 1 && arg[0] == '-' && char.IsLetter(arg[1]) ? arg[1..2] : null;
+    }
+
+    public Options Copy() => (Options)MemberwiseClone();
+
     public static Configuration CreateConfiguration(Options value)
     {
         if (value == null) throw new ArgumentNullException(nameof(value));
@@ -132,6 +157,7 @@ public class Options
         var conf = new Configuration
         {
             // General
+            Source = value.Source,
             RefreshInterval = value.RefreshInterval,
             PostLogFolder = value.LogPosts ? Path.Combine(AppContext.BaseDirectory, "posts") : null,
 
@@ -142,6 +168,9 @@ public class Options
             MaxPatrolStartInterval = value.MaxPatrolStartInterval,
             IncludeClasses = new HashSet<string>(value.IncludeClasses ?? []),
             ExcludeClasses = new HashSet<string>(value.ExcludeClasses ?? []),
+
+            // Meos
+            IsMeosSimulated = value.MeosSim && value.Source == Source.Meos,
 
             // Simulator
             SpeedMultiplier = value.Speed,

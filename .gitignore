@@ -354,3 +354,9 @@ MigrationBackup/
 
 # Local MCP server configuration for Claude Code
 .mcp.json
+
+# Report from jb inspectcode
+inspect.sarif
+
+# Saved settings, may contain passwords and api keys
+usp-settings.json

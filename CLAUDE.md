@@ -19,9 +19,11 @@ It is a .NET 10 command-line application that hosts a Blazor Server web page (de
 dotnet build UspApp.sln
 dotnet test UspApp.sln
 dotnet test ResultCalcTests --filter "FullyQualifiedName~PointsCalcTest"
-dotnet run --project Usp                      # simulated competition, no setup needed
+dotnet run --project Usp                      # simulated competition, press "Starta" on the setup page
 dotnet run --project Usp -- --source meos --meossim   # replay recorded MeOS posts
 ./coverage.ps1                                # tests with coverage, opens an HTML report
+dotnet tool restore                           # once, installs the tools in dotnet-tools.json
+dotnet jb inspectcode UspApp.sln --output=inspect.sarif   # same inspections as Inspect Code in Rider
 ```
 
 After one build, the test projects can run in parallel with `dotnet test <project> --no-build`.
@@ -31,11 +33,18 @@ After one build, the test projects can run in parallel with `dotnet test <projec
 - `ResultCalc`: result sources, points calculation and services. No web dependencies.
   - Each source (Simulator, Meos, Ola, Liveresultat, IofXml, Eventor) has its own folder and implements `IResultSource`.
   - `PointsCalcNormal` and `PointsCalcFinal` implement the two sets of scoring rules, on top of `PointsCalcBase`.
+  - Services with state, or that depend on `Configuration`, are scoped. The scope is one started competition, not one
+    browser or request. `MeosResultSource` is a singleton since MeOS only sends everything once.
   - `ResultService` polls the source on a timer and raises `OnNewResults` when the standings change.
 - `Common`: command-line options (`Options.cs`), mapped to `ResultCalc.Configuration`.
+  The options are also the settings on the setup page. A new option must be added to `Setup.razor` too.
 - `Usp`: web host, Blazor pages, HTTP endpoints (`/meos`, `/teams`, `/participants`) and the MeOS replay simulator.
+  - `CompetitionSession` (singleton) owns the scope and replaces it when the settings change. Get `IResultService` from it,
+    not by injection.
+  - `SettingsFile` saves the settings to `usp-settings.json` next to usp.exe. Command-line options override them.
+  - The setup page is only available on the computer that runs the application, since it shows secrets.
 - `TestData`: recorded MeOS data from the 2026 final, also used by `Usp` at runtime.
-- `CommonTest`, `ResultCalcTests`, `TestDataTests`, `UspTests`: tests. `UspTests` has no tests yet.
+- `CommonTest`, `ResultCalcTests`, `TestDataTests`, `UspTests`: tests.
 
 A new result source needs an `IResultSource` class, a value in `Source.cs`, registration in
 `ResultCalc/ServiceCollectionExtensions.cs`, and any options in `Options.cs` and `Configuration.cs`.

@@ -1,26 +1,23 @@
 using System.Globalization;
 using System.IO.Abstractions;
 using System.Xml;
-using Microsoft.AspNetCore.Http.HttpResults;
-using ResultCalc;
-using ResultCalc.Contract;
 
 namespace Usp;
 
-internal class Endpoints(IResultService resultService, Configuration configuration, IFileSystem fileSystem, TimeProvider timeProvider, ILogger<Endpoints> logger)
+internal class Endpoints(CompetitionSession session, IFileSystem fileSystem, ILogger<Endpoints> logger)
 {
     public async Task<IResult> NewResultPostAsync(HttpRequest httpRequest)
     {
         try
         {
-            var timestamp = timeProvider.GetLocalNow().DateTime;
+            var timestamp = session.TimeProvider.GetLocalNow().DateTime;
             var body = httpRequest.Body;
-            if (configuration.PostLogFolder != null)
+            if (session.PostLogFolder is { } postLogFolder)
             {
-                body = await SavePostBodyAsync(body, configuration.PostLogFolder, timestamp).ConfigureAwait(false);
+                body = await SavePostBodyAsync(body, postLogFolder, timestamp).ConfigureAwait(false);
             }
 
-            string result = await resultService.NewResultPostAsync(body, timestamp).ConfigureAwait(false);
+            string result = await session.NewResultPostAsync(body, timestamp).ConfigureAwait(false);
             return TypedResults.Text(result, contentType: "application/xml");
         }
         catch (Exception ex) when (ex is XmlException or FormatException or BadHttpRequestException)
@@ -70,17 +67,24 @@ internal class Endpoints(IResultService resultService, Configuration configurati
         return copy;
     }
 
-    public async Task<ContentHttpResult> GetTeamsResultAsync()
+    public async Task<IResult> GetTeamsResultAsync()
     {
+        if (session.ResultService is not { } resultService) return NotStarted();
+
         var teamResults = (await resultService.GetScoreBoardAsync().ConfigureAwait(false)).TeamResults;
 
         return TypedResults.Text(Helper.ToCsvText(teamResults), contentType: "text/csv");
     }
 
-    public async Task<ContentHttpResult> GetParticipantsResultAsync()
+    public async Task<IResult> GetParticipantsResultAsync()
     {
+        if (session.ResultService is not { } resultService) return NotStarted();
+
         var participantPointsList = await resultService.GetParticipantPointsListAsync().ConfigureAwait(false);
 
         return TypedResults.Text(Helper.ToCsvText(participantPointsList), contentType: "text/csv");
     }
+
+    private static IResult NotStarted() =>
+        TypedResults.Text("No competition is started. Use the setup page to start it.", statusCode: StatusCodes.Status503ServiceUnavailable);
 }

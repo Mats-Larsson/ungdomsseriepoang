@@ -10,6 +10,7 @@ namespace ResultCalc;
 public record Configuration
 {
     // General
+    public Source Source { get; init; }
     public TimeSpan RefreshInterval { get; init; }
     /// <summary>Folder to save posted bodies to, or null if posts should not be saved.</summary>
     public string? PostLogFolder { get; init; }
@@ -29,6 +30,10 @@ public record Configuration
     public string? OlaMySqlUser { get; init; }
     public string? OlaMySqlPassword { get; init; }
     public int? OlaEventId { get; init; }
+
+    // Meos
+    /// <summary>True when recorded posts are replayed. The replayed data is then kept apart from data posted by MeOS.</summary>
+    public bool IsMeosSimulated { get; init; }
 
     // Simulator
     public int SpeedMultiplier { get; init; }

@@ -24,6 +24,7 @@
   <ItemGroup>
     <InternalsVisibleTo Include="Usp" />
     <InternalsVisibleTo Include="CommonTest" />
+    <InternalsVisibleTo Include="UspTests" />
   </ItemGroup>
 
 </Project>

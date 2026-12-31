@@ -7,6 +7,7 @@ internal sealed class SimulatorResultSource : IResultSource
 {
     private readonly SimulatedParticipant[] simulatedParticipants;
     internal CancellationTokenSource TokenSource { get; } = new();
+    private bool isDisposed;
     private TimeSpan currentTimeOfDay = TimeSpan.Zero;
     public int SpeedMultiplier { get; }
     private TimeSpan MinTime { get; }
@@ -64,6 +65,12 @@ internal sealed class SimulatorResultSource : IResultSource
 
     public void Dispose()
     {
+        // The service scope tracks this both as itself and as IResultSource, so it is disposed twice
+        if (isDisposed) return;
+        isDisposed = true;
+
+        // Stop the clock and the participants, a new simulation may be started in the same process
+        TokenSource.Cancel();
         TokenSource.Dispose();
     }
 }

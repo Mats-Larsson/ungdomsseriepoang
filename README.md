@@ -18,7 +18,7 @@ Poängen beräknas enligt instruktioner på:
 [https://www.orientering.se/stockholm/utvecklingsmiljon/ungdom/ungdomsserien/arrangorsanvisningar-for-ungdomsserien/]()
 Här beskrivs två metoder för poängberäkning: en för finalen och en för övriga deltävlingar. Applikationen stöder båda.
 
-Applikationen startas och konfigureras från kommandoraden. T.ex.
+Applikationen startas från kommandoraden och konfigureras på en inställningssida i webbläsaren. Inställningarna kan också anges på kommandoraden. T.ex.
 
 ```
 usp --source Meos --pointscalc Normal
@@ -53,14 +53,38 @@ usp
 För att stanna applikationen tryck `Ctrl-C`
 Första gången man startar applikationen får man en fråga om att öppna i brandväggen. Om man vill komma åt webbsidan från andra datorer än denna måste man tillåta öppning av brandväggen. Det går också att senare gå in i Windows brandväggsinställningar och göra detta manuellt, men det är krångligare.
 
-När applikationen startas utan parametrar startas automatiskt en simulering av en tävling där resultaten uppdateras. Denna kan ses på:
+Öppna sedan webbsidan på samma dator:
 [http://localhost:8880/]()
+
+Först visas inställningssidan. Tryck `Starta` utan att ändra något för att starta en simulering av en tävling där resultaten uppdateras.
 
 ## Inställningar
 
 ### Applikationen
 
-När applikationen startas konfigureras den från kommandoraden. För att se de alternativ som finns kör:
+#### Inställningssidan
+
+När applikationen har startats visas inställningssidan på [http://localhost:8880/](). Den innehåller samma inställningar som
+kommandoraden. Tryck `Starta` för att gå vidare till resultaten. Först då börjar resultat hämtas och poäng beräknas.
+
+För att ändra inställningarna under tävlingen, scrolla ner under resultaten och tryck `Ändra inställningar`. När man trycker
+`Starta om med inställningarna` läses resultaten om från källan, och alla webbläsare som visar resultaten uppdateras.
+`Till resultaten utan att ändra` går tillbaka utan att något påverkas.
+
+- Inställningssidan är bara tillgänglig på datorn där applikationen körs. Andra webbläsare väntar tills tävlingen har startats.
+- Resultat som tagits emot från MeOS finns kvar när inställningarna ändras, så automaten i MeOS behöver inte startas om.
+- XML-resultat som redan lästs in försvinner när man startar om med nya inställningar. Exportera en ny fil efteråt.
+- Port och loggkatalog används först nästa gång applikationen startas.
+
+Inställningarna sparas i filen `usp-settings.json` bredvid usp.exe och används nästa gång applikationen startas.
+Alternativ som anges på kommandoraden går före de sparade. `--logposts` och `--meossim` kan bara slås på från
+kommandoraden, inte av. Om flera instanser körs från samma katalog delar de på filen, och den som startades senast sparas.
+
+OBS! Lösenordet till OLA och API-nyckeln till Eventor sparas i klartext i filen om de anges. Dela inte filen med andra.
+
+#### Kommandoraden
+
+För att se de alternativ som finns kör:
 
 ```
 usp --help
@@ -100,7 +124,7 @@ Klubbarna måste vara stavade exakt som i TA-systemet.
 
 #### Simulator-alternativ
 
-Simulatorn startar automatiskt när applikationen startas. Följande inställningar finns för att modifiera simuleringen.
+Simulatorn är förvald som datakälla. Följande inställningar finns för att modifiera simuleringen.
 
 
 | <div style="width:150px">Alternativ</div> | Beskrivning                                           | Arg      | Default |
@@ -124,7 +148,7 @@ Börja med att start applikationen. T.ex.;
 usp --source meos
 ```
 
-Surfa in på http://localhost:8880. En sida utan resultat visas.
+Surfa in på http://localhost:8880 och tryck `Starta` på inställningssidan. En sida utan resultat visas.
 ![doc/img_1.png](doc/img_1.png)
 
 Enklast är att köra MeOS på samma dator. Koppla upp MeOS mot databasen och öppna tävlingen. Under automater skapa en
@@ -136,6 +160,8 @@ Kontroller behöver inte markeras.
 
 Starta sedan automaten webbsidan kommer då att uppdateras
 ![doc/img_3.png](doc/img_3.png)
+
+MeOS kan börja skicka resultat redan innan man har tryckt `Starta`.
 
 OBS! Om man stannar och sedan startar om applikationen, måste automaten i MeOS startas om.
 MeOS skickar allt när den startar därefter endast förändringar.
@@ -176,7 +202,7 @@ När man använder OLA som datakälla läser applikationen direkt från MySQL-da
 | `-a, --apikey <arg>`                      | API-nyckel för organisationen. | (Text)   |         |
 | `-E, --eventoreventId <arg>`              | Tävlingens EventId i Eventor.  | (Heltal) | 0       |
 
-API-nyckeln ska inte checkas in. Om `--apikey` inte anges läses den från konfigurationen `Eventor:ApiKey`:
+API-nyckeln ska inte checkas in. Om API-nyckeln inte anges på kommandoraden eller inställningssidan läses den från konfigurationen `Eventor:ApiKey`:
 
 - Vid utveckling (Development) från User Secrets: `dotnet user-secrets set "Eventor:ApiKey" <nyckel> --project Usp`
 - Annars från miljövariabeln `Eventor__ApiKey`
@@ -194,6 +220,8 @@ Detta gäller för samma dator som applikationen kör på. Om man kör från ann
 ```
 http://1.2.3.4:8880
 ```
+
+Första gången visas [inställningssidan](#inställningssidan), därefter resultaten.
 
 Utseendet styrs från inställningsdialogen längst ner på sidan. Scrolla ner under resultaten för att se den.
 Välj antal kolumner, textstorlek och om detaljerad information ska visas, och tryck `OK`. `Avbryt` återställer
@@ -221,6 +249,8 @@ Följande parametrar kan användas:
 
 För att exportera aktuell ställning till CSV-fil, använd knapparna `Lag (CSV)` och `Deltagare (CSV)` i
 inställningsdialogen, eller mata in nedanstående i webbläsaren så laddas filen ner till datorn.
+
+Tävlingen måste vara startad från inställningssidan, annars blir svaret felkod 503.
 
 Ladda ner poäng per klubb:
 
