@@ -34,7 +34,7 @@ public class ResultServiceTests
     private IResultService CreateResultService()
     {
         teamServiceMock.Setup(ts => ts.TeamBasePoints).Returns(new Dictionary<string, int>());
-        resultService = new ResultService(configuration!, resultSourceMock.Object, teamServiceMock.Object, loggerMock.Object);
+        resultService = new ResultService(configuration!, resultSourceMock.Object, teamServiceMock.Object, new ClassFilter(configuration!), loggerMock.Object);
         return resultService;
     }
 
@@ -164,6 +164,25 @@ public class ResultServiceTests
             new(new PointsCalcParticipantResult(pr2) { Pos = 3 }, isFinal ? 80 - 8 : 36),
             new(new PointsCalcParticipantResult(pr3) { Pos = 1, IsExtraParticipant = true }, isFinal ? 80 - 8 : 40)
         });
+    }
+
+    [TestMethod]
+    public async Task OnlyIncludedClassesCount()
+    {
+        Setup(false, TS("10:30:00"),
+        [
+            new ParticipantResult(Comp, "H10", "Adam", "A", TS("10:00:00"), TS("00:13:00"), Passed),
+            new ParticipantResult(Comp, "H11", "Bert", "B", TS("10:00:00"), TS("00:13:00"), Passed),
+            new ParticipantResult(Comp, "H12", "Curt", "C", TS("10:00:00"), TS("00:13:00"), Passed),
+            new ParticipantResult(Comp, "H21", "Dave", "D", TS("10:00:00"), TS("00:13:00"), Passed)
+        ]);
+        configuration = configuration! with { IncludeClasses = new HashSet<string>(["H11"]), ExcludeClasses = new HashSet<string>(["H12"]) };
+        var service = CreateResultService();
+
+        var scoreBoard = await service.GetScoreBoardAsync().ConfigureAwait(true);
+        scoreBoard.TeamResults.Select(tr => tr.Team).Should().BeEquivalentTo("A", "B");
+        scoreBoard.Statistics.NumPassed.Should().Be(2);
+        (await service.GetParticipantPointsListAsync().ConfigureAwait(true)).Select(pp => pp.Class).Should().BeEquivalentTo("H10", "H11");
     }
 
     static TimeSpan TS(string v)

@@ -23,16 +23,18 @@ internal sealed class ResultService : IResultService, IDisposable
     private readonly System.Timers.Timer timer;
     private readonly IResultSource resultSource;
     private readonly ITeamService teamService;
+    private readonly ClassFilter classFilter;
     private readonly Task initialLoad;
     private volatile bool isDisposed;
     [SuppressMessage("Usage", "CA2213:Disposable fields should be disposed", Justification = "A timer event may still be waiting for it. Holds no unmanaged resources.")]
     private readonly SemaphoreSlim newResultPostSemaphore = new(1, 1);
 
-    public ResultService(Configuration configuration, IResultSource resultSource, ITeamService teamService, ILogger<ResultService> logger)
+    public ResultService(Configuration configuration, IResultSource resultSource, ITeamService teamService, ClassFilter classFilter, ILogger<ResultService> logger)
     {
         this.configuration = configuration ?? throw new ArgumentNullException(nameof(configuration));
         this.resultSource = resultSource ?? throw new ArgumentNullException(nameof(resultSource));
         this.teamService = teamService ?? throw new ArgumentNullException(nameof(teamService));
+        this.classFilter = classFilter ?? throw new ArgumentNullException(nameof(classFilter));
         this.logger = logger ?? throw new ArgumentNullException(nameof(logger));
 
         pointsCalc = configuration.IsFinal
@@ -73,7 +75,7 @@ internal sealed class ResultService : IResultService, IDisposable
     {
         try
         {
-            var participantResults = FilterTeamsAndClasses(await resultSource.GetParticipantResultsAsync().ConfigureAwait(false));
+            var participantResults = FilterTeams(await GetParticipantResultsAsync().ConfigureAwait(false));
             var currentTimeOfDay = await resultSource.GetCurrentTimeOfDayAsync().ConfigureAwait(false);
 
             UpdateStatuses(participantResults, currentTimeOfDay);
@@ -119,7 +121,14 @@ internal sealed class ResultService : IResultService, IDisposable
         }
     }
 
-    private IList<ParticipantResult> FilterTeamsAndClasses(IList<ParticipantResult> participantResults)
+    /// <summary>Gets the participants in the classes that count, see <see cref="ClassFilter"/>.</summary>
+    private async Task<IList<ParticipantResult>> GetParticipantResultsAsync()
+    {
+        var participantResults = await resultSource.GetParticipantResultsAsync().ConfigureAwait(false);
+        return [.. participantResults.Where(pr => classFilter.IsIncluded(pr.Class))];
+    }
+
+    private IList<ParticipantResult> FilterTeams(IList<ParticipantResult> participantResults)
     {
         return teamService.Teams == null
             ? participantResults
@@ -153,7 +162,7 @@ internal sealed class ResultService : IResultService, IDisposable
 
     public async Task<IEnumerable<ParticipantPoints>> GetParticipantPointsListAsync()
     {
-        var participantResults = await resultSource.GetParticipantResultsAsync().ConfigureAwait(false);
+        var participantResults = await GetParticipantResultsAsync().ConfigureAwait(false);
         UpdateStatuses(participantResults, await resultSource.GetCurrentTimeOfDayAsync().ConfigureAwait(false));
         return pointsCalc.GetParticipantPoints(participantResults);
     }

@@ -47,7 +47,7 @@ public sealed class MeosFromFinal2023Test : IDisposable
 
         TeamService teamService = new(configuration, teamServiceLoggerMock);
         
-        results = new ResultService(configuration, meosResultSource, teamService, resultServiceLoggerMock);
+        results = new ResultService(configuration, meosResultSource, teamService, new ClassFilter(configuration), resultServiceLoggerMock);
 
     }
 

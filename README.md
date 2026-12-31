@@ -109,6 +109,8 @@ Det kan finnas fler än i detta dokument om jag slarvat med att uppdatera dokume
 | `--include <arg>`                         | Klasser som ska räknas trots att de inte ingår enligt standardregeln. Flera klasser separeras med mellanslag.                                                                                                                                                                                       | (Klassnamn)                                                        |           |
 | `--exclude <arg>`                         | Klasser som inte ska räknas trots att de ingår enligt standardregeln. Flera klasser separeras med mellanslag.                                                                                                                                                                                       | (Klassnamn)                                                        |           |
 
+Klassfiltret gäller för alla datakällor, både ställningen och exporten av deltagare. Övriga klasser, t.ex. H21, räknas inte.
+
 Standardregeln räknar klasserna H10, H12, H14, H16, D10, D12, D14, D16, U1–U4 och Insk (inklusive varianter som t.ex. "H12 Kort").
 
 Med `--teams <filnamn>` gör man 2 inställningar. Dels begränsas de klubbar som ska ingå i poängberäkningen och dels

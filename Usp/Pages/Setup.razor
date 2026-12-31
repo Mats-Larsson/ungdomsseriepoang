@@ -105,13 +105,13 @@ else
                 </label>
                 <label>
                     Inkludera även klasserna
-                    <input class="form-control" type="text" disabled="@(!SettingsRelevance.UsesClassFilter(settings.Source))" @bind="includeClasses"/>
-                    <small>Separera med kommatecken. Används bara för Liveresultat.</small>
+                    <input class="form-control" type="text" @bind="includeClasses"/>
+                    <small>Utöver H/D10–16, U1–U4 och Insk. Separera med kommatecken.</small>
                 </label>
                 <label>
                     Exkludera klasserna
-                    <input class="form-control" type="text" disabled="@(!SettingsRelevance.UsesClassFilter(settings.Source))" @bind="excludeClasses"/>
-                    <small>Separera med kommatecken. Används bara för Liveresultat.</small>
+                    <input class="form-control" type="text" @bind="excludeClasses"/>
+                    <small>Separera med kommatecken.</small>
                 </label>
             </fieldset>
 
