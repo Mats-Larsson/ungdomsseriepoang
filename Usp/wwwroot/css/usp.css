@@ -51,27 +51,43 @@
 }
 
 .setup-page {
-    max-width: 44rem;
+    max-width: 112rem;
     margin: 1.5rem auto;
     display: flex;
     flex-direction: column;
     gap: 1.25rem;
 
     h1 { font-size: 1.75rem; margin: 0; }
-    fieldset {
+    /* The sections flow to the right as long as there is room, then down */
+    .setup-sections {
         display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr));
-        gap: 1rem 1.5rem;
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 34rem), 1fr));
+        gap: 1.25rem;
+        align-items: start;
+    }
+    fieldset {
+        min-width: 0;
+        display: grid;
+        gap: 1rem;
         padding: 1.25rem;
         border: 1px solid #dee2e6;
         border-radius: 0.75rem;
     }
     legend { float: none; width: auto; margin: 0; padding: 0 0.5rem; font-size: 1.1rem; }
-    label { display: flex; flex-direction: column; gap: 0.3rem; }
-    small { color: #6c757d; }
-    .setup-checkbox { flex-direction: row; align-items: center; gap: 0.75rem; }
+    /* One field per line: header above the field, help text to the right of it */
+    label { display: grid; grid-template-columns: 20rem 1fr; gap: 0.3rem 1rem; align-items: center; }
+    label > input, label > select { grid-column: 1; grid-row: 2; }
+    label:has(:disabled) { color: #adb5bd; }
+    label:has(:disabled) small { color: inherit; }
+    small { grid-column: 2; grid-row: 2; color: #6c757d; }
+    @media (max-width: 640px) {
+        label { grid-template-columns: 1fr; }
+        small { grid-column: 1; grid-row: 3; }
+    }
+    .setup-checkbox { display: flex; flex-direction: row; align-items: center; gap: 0.75rem; }
     .setup-checkbox input { margin: 0; flex-shrink: 0; }
-    .setup-buttons { display: flex; justify-content: flex-end; gap: 0.75rem; }
+    .setup-header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0.75rem; }
+    .setup-buttons { display: flex; flex-wrap: wrap; gap: 0.75rem; }
     .alert { margin: 0; }
     .settings-version { text-align: right; font-size: 0.8rem; color: gray; }
 }

@@ -74,6 +74,7 @@ För att ändra inställningarna under tävlingen, scrolla ner under resultaten 
 - Inställningssidan är bara tillgänglig på datorn där applikationen körs. Andra webbläsare väntar tills tävlingen har startats.
 - Resultat som tagits emot från MeOS finns kvar när inställningarna ändras, så automaten i MeOS behöver inte startas om.
 - XML-resultat som redan lästs in försvinner när man startar om med nya inställningar. Exportera en ny fil efteråt.
+- Bara de inställningar som används för den valda datakällan visas eller går att ändra. Övriga värden finns kvar.
 - Port och loggkatalog används först nästa gång applikationen startas.
 
 Inställningarna sparas i filen `usp-settings.json` bredvid usp.exe och används nästa gång applikationen startas.

@@ -14,7 +14,7 @@ internal static class SettingsValidator
 
         Check(settings.ListenerPort is >= 1 and <= 65535, "Webbserverns port måste vara mellan 1 och 65535.");
         Check(settings.RefreshSeconds is >= 1 and <= MaxSeconds, $"Uppdateringsintervallet måste vara mellan 1 och {MaxSeconds} sekunder.");
-        Check(settings.MinutesUntilNotStated >= 0, "Antal minuter till ej start får inte vara negativt.");
+        Check(!SettingsRelevance.UsesNotStartedLimit(settings.Source) || settings.MinutesUntilNotStated >= 0, "Antal minuter till ej start får inte vara negativt.");
         Check(settings.MaxPatrolStartIntervalSeconds >= 0, "Patrullintervallet får inte vara negativt.");
 
         switch (settings.Source)
